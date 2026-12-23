@@ -211,47 +211,50 @@ The compose file includes [Watchtower](https://github.com/nicholas-fedor/watchto
 
 ### Without Docker
 
-Requires **Python 3.10+**. The tests run on 3.10 and 3.13 in CI, and the Docker image uses 3.14.
+Requires [Rust](https://rustup.rs) 1.90 or newer to build the bot. It ends up as one program, which needs nothing else installed. CI tests it on Linux and Windows.
 
 ```bash
 git clone https://github.com/TheDyXer/scanbot.git
 cd scanbot
-pip install -r requirements.txt
+cargo build --release
+cp target/release/scanbot .    # Windows: copy target\release\scanbot.exe .
 ```
 
 Give the bot its token in one of two ways:
 
 - **Environment variable (recommended):** set `DISCORD_TOKEN`.
-- **File:** create `token.txt` next to `bot.py` containing only the token. It's already in `.gitignore`.
+- **File:** create `token.txt` in the folder you start the bot from, containing only the token. It's already in `.gitignore`.
 
 Then run:
 
 ```bash
-python bot.py
+./scanbot
 ```
 
-Scans are saved in a `state` folder next to `bot.py`, so a restart resumes them; set `STATE_DIR` to put them elsewhere. To keep it running and start it at boot, see [Keep it running without Docker](#keep-it-running-without-docker-linux).
+Scans are saved in a `state` folder next to the program, so a restart resumes them; set `STATE_DIR` to put them elsewhere. To keep it running and start it at boot, see [Keep it running without Docker](#keep-it-running-without-docker-linux).
+
+**Updating from the Python version?** Build the program in the same folder and start it instead of `python bot.py`. It reads the same `token.txt`, settings and databases, and carries on the scans saved in `state`.
 
 ### Startup log
 
 The log (`docker compose logs scanbot`, or the terminal without Docker) says which scan mode you're in:
 
 ```
-[2026-01-01 12:00:00] [INFO    ] scanbot: Direct pings work; scans use direct pings with API fallback.
+2026-01-01 12:00:00  INFO scanbot::watch: Direct pings work; scans use direct pings with API fallback.
 ```
 
 Before that, it shows the direct ping and API settings (see [Configuration](#configuration)) and where scans are saved (see [Restarts and updates](#restarts-and-updates)):
 
 ```
-[2026-01-01 12:00:00] [INFO    ] scanbot: Direct pings: up to 300 per scan (600 for all scans together), 3 s timeout
-[2026-01-01 12:00:00] [INFO    ] scanbot: API checks: mcstatus.io every 0.2 s (query on, 3 s server timeout); Java servers it can't check go to mcsrvstat.us, every 0.5 s
-[2026-01-01 12:00:00] [INFO    ] scanbot: Scans are saved in /state
+2026-01-01 12:00:00  INFO scanbot::scan: Direct pings: up to 300 per scan (600 for all scans together), 3 s timeout
+2026-01-01 12:00:00  INFO scanbot::scan: API checks: mcstatus.io every 0.2 s (query on, 3 s server timeout); Java servers it can't check go to mcsrvstat.us, every 0.5 s
+2026-01-01 12:00:00  INFO scanbot: Scans are saved in /state
 ```
 
 or, if your network blocks Minecraft's port:
 
 ```
-[2026-01-01 12:00:00] [WARNING ] scanbot: Direct pings to demo.mcstatus.io, play.cubecraft.net, play.wynncraft.com all failed; scans use the mcstatus.io API only (5 checks/second), trying again every 5 minutes.
+2026-01-01 12:00:00  WARN scanbot::watch: Direct pings to demo.mcstatus.io, play.cubecraft.net, play.wynncraft.com all failed; scans use the mcstatus.io API only (5 checks/second), trying again every 5 minutes.
 ```
 
 ## Usage
@@ -425,7 +428,7 @@ flowchart TD
    - **Unchecked:** a server neither service could check is counted on its own line in the results, not as offline.
 3. **Countries and networks.** Online servers are looked up in two free [DB-IP Lite](https://db-ip.com/db/lite.php) databases, which the bot keeps on disk: one for the country, one for the network (AS number and name). Thousands of lookups take milliseconds, and nothing is sent anywhere. The few IPs they don't know are asked from `ip-api.com` in batches of 100, 4 seconds apart to stay under its limit of 15 requests per minute.
    - **Docker:** the databases are built into the image. The weekly image rebuild picks up DB-IP's new monthly editions.
-   - **Without Docker:** the bot downloads them next to `bot.py` on first start (about 4 MB and 5 MB, or 8 MB and 10 MB unpacked). It checks their age once a day, and downloads new ones when they're more than 40 days old. If the network database can't be downloaded, networks come from ip-api.com for the IPs it's asked about anyway, and the rest have none.
+   - **Without Docker:** the bot downloads them next to the program on first start (about 4 MB and 5 MB, or 8 MB and 10 MB unpacked). It checks their age once a day, and downloads new ones when they're more than 40 days old. If the network database can't be downloaded, networks come from ip-api.com for the IPs it's asked about anyway, and the rest have none.
 
 `/stop` works in every phase. Direct pings already in flight finish (at most 3 seconds), API checks in flight are dropped, and nothing new starts.
 
@@ -464,9 +467,9 @@ These settings go in `.env`, next to `docker-compose.yml` (for example `DIRECT_C
 | `DIRECT_RECHECK` | `300` | 10 to 86,400 | Without the VPN: seconds between new tries of direct pings while they don't work |
 | `CHECKPOINT_INTERVAL` | `10` | 2 to 600 | Seconds between saves of a running scan's progress: a crash loses at most this much |
 | `KEEP_FINISHED_PER_USER` | `5` | 2 to 1,000 | Finished scans kept per person, with their results |
-| `STATE_DIR` | `/state` in Docker, else `state` next to `bot.py` | A folder the bot can write to | Where scans are saved (see [Restarts and updates](#restarts-and-updates)) |
+| `STATE_DIR` | `/state` in Docker, else `state` next to the program | A folder the bot can write to | Where scans are saved (see [Restarts and updates](#restarts-and-updates)) |
 
-These are fixed in `bot.py`:
+These are fixed in the source (`src/scan.rs` and `src/report.rs`):
 
 | Setting | Value | What it does |
 | --- | --- | --- |
@@ -480,7 +483,7 @@ These are fixed in `bot.py`:
 - **Connection tracking:** every unanswered ping leaves an entry in the kernel's connection table for up to two minutes. If `dmesg` shows `nf_conntrack: table full, dropping packet`, lower `DIRECT_CONCURRENCY_TOTAL` or raise `net.netfilter.nf_conntrack_max`.
 - **Lost answers:** if scans find fewer servers after you raise it, your connection or the VPN drops pings at that rate. Go back down.
 
-The country database lives next to `bot.py` as `dbip-country-lite.mmdb`, and the network database as `dbip-asn-lite.mmdb`. Set the `GEO_DB_PATH` and `GEO_ASN_DB_PATH` environment variables to keep them somewhere else.
+The country database lives next to the program as `dbip-country-lite.mmdb`, and the network database as `dbip-asn-lite.mmdb`. Set the `GEO_DB_PATH` and `GEO_ASN_DB_PATH` environment variables to keep them somewhere else.
 
 Set `SLASH_ONLY=1` to run without the Message Content intent: only the slash commands work then, and `!` commands are replaced by mentioning the bot (`@Scanbot scan`). With Docker Compose, put `SLASH_ONLY=1` in the `.env` file. An install made before this setting existed has a `docker-compose.yml` that doesn't pass it on: run the installer again, which updates the file. If you changed the file yourself, the installer leaves it alone: add `SLASH_ONLY: ${SLASH_ONLY:-}` under `environment:` instead.
 
@@ -670,7 +673,7 @@ To find the fastest city yourself:
 
 ```bash
 docker run --rm -v ./vpn:/gluetun qmcgaw/gluetun:v3 format-servers -mullvad > /dev/null
-docker run --rm -v ./vpn:/gluetun:ro ghcr.io/thedyxer/scanbot python /app/vpn_select.py --provider mullvad
+docker run --rm -v ./vpn:/gluetun:ro ghcr.io/thedyxer/scanbot /app/scanbot vpn-select --provider mullvad
 ```
 
 ### Good to know
@@ -703,7 +706,7 @@ Wants=network-online.target
 User=scanbot
 WorkingDirectory=/opt/scanbot
 EnvironmentFile=/etc/scanbot.env
-ExecStart=/usr/bin/python3 /opt/scanbot/bot.py
+ExecStart=/opt/scanbot/scanbot
 Restart=on-failure
 RestartSec=10
 # Every ping in flight holds an open file (see Configuration)
@@ -719,8 +722,6 @@ sudo systemctl enable --now scanbot
 journalctl -u scanbot -f    # follow the log
 ```
 
-If you installed the packages in a virtual environment, point `ExecStart` at its Python, for example `/opt/scanbot/venv/bin/python`.
-
 `systemctl stop scanbot` and `systemctl restart scanbot` pause running scans the way an update does with Docker: they're saved in `/opt/scanbot/state` and carry on when the bot starts again, so the `scanbot` user must be able to write there (or set `STATE_DIR` in `/etc/scanbot.env`). If it can't, each scan posts what it found so far before the bot exits, within about 35 seconds (systemd waits up to 90).
 
 ## Troubleshooting
@@ -729,7 +730,7 @@ If you installed the packages in a virtual environment, point `ExecStart` at its
 | --- | --- | --- |
 | Bot is online but ignores `!scan` | Message Content Intent is off | Use `/scan`, which doesn't need it, or turn the intent on in the Developer Portal → **Bot** → **Privileged Gateway Intents** and restart the bot |
 | `/scan` doesn't appear | The commands haven't synced yet, or Discord has an old list | Check the log for `Synced 5 slash command(s)`, wait a minute, then restart Discord (Ctrl+R) |
-| `PrivilegedIntentsRequired` at startup | `SLASH_ONLY` is off but the Message Content Intent isn't enabled | Enable the intent, or set `SLASH_ONLY=1` |
+| `Error: Discord refused the Message Content intent` at startup | `SLASH_ONLY` is off but the Message Content Intent isn't enabled | Enable the intent, or set `SLASH_ONLY=1` |
 | Installer says `Your user can't talk to Docker` (or Docker says "permission denied") | Your account isn't in the `docker` group | Run the installer with `sudo` (the `sudo bash` command in [Quick start](#quick-start)), or run `sudo usermod -aG docker $USER`, log out and back in, and run it without `sudo` |
 | Installer says `This machine has no /dev/net/tun` | The TUN module isn't loaded, or your VPS or LXC container doesn't allow it | `sudo modprobe tun` (to keep it after a reboot: `echo tun \| sudo tee /etc/modules-load.d/tun.conf`). On a VPS, ask the provider to turn on TUN/TAP. Or run the installer with `--vpn` and choose 0 |
 | Installer says `Couldn't test the ... locations` | Your network blocks ping (ICMP) | Choose the city by name when asked, or set `SCANBOT_VPN_CITY`; see [How the fastest location is picked](#how-the-fastest-location-is-picked) |
@@ -748,7 +749,7 @@ If you installed the packages in a virtual environment, point `ExecStart` at its
 | `Direct pings to ... all failed` at startup | Your network blocks outbound port 25565 | Nothing to fix: scans use the API instead (5 servers/second), and the bot tries direct pings again every 5 minutes. Run the bot on another network for full speed |
 | `DNS lookups failed, so the bot can't reach Discord` | Neither TLS (853) nor HTTPS (443) reaches Quad9: the machine or its containers have no internet | Fix the connection (the message shows both reasons), then `docker compose up -d`; see [DNS](#dns-quad9-over-tls) |
 | `Quad9 over TLS (port 853) ...; using Quad9 over HTTPS` in the log | Port 853 is blocked on your network | Nothing to fix: the bot switched to HTTPS by itself. Set `DNS_TRANSPORT=doh` to skip the failed try on every start |
-| `Improper token has been passed`, or the installer says `Discord rejected the token` | Wrong or reset token | Copy a fresh token from the Developer Portal, then run the installer again with `--token` (see [One-line installer](#one-line-installer)) |
+| `Error: Improper token`, or the installer says `Discord rejected the token` | Wrong or reset token | Copy a fresh token from the Developer Portal, then run the installer again with `--token` (see [One-line installer](#one-line-installer)) |
 | `⏳ You already have a scan running or queued` | Everyone gets one scan at a time | Wait for it to finish, or `/stop` it first |
 | `🕒 Queued (#N)` | All `MAX_CONCURRENT_SCANS` slots are busy | Nothing to do: it starts on its own. `/stop` cancels it |
 | `🕒 Queued (#N). A campaign is already running` | Another campaign runs, and only `MAX_CONCURRENT_CAMPAIGNS` run at a time | Nothing to do: it starts when that one ends. To run more at once, raise `MAX_CONCURRENT_CAMPAIGNS` in `.env` |
@@ -769,7 +770,7 @@ If you installed the packages in a virtual environment, point `ExecStart` at its
 | `❌ api:off would check nothing` | Direct pings don't work: your network blocks port 25565, or the VPN is down | Scan with the API on, or fix the direct pings (see the row above and [VPN](#vpn)) |
 | `skipped N private or local address(es)` | The list has addresses like `127.0.0.1`, `10.x.x.x`, `192.168.x.x`, `172.16-31.x.x`, `100.64.x.x`, `localhost` or `.lan` / `.local` names, or a hostname that resolves to one | By design: the bot only scans public servers. Scan your own LAN servers with a different tool |
 | Servers show 🏳️ instead of a flag | The IP isn't in the country database and ip-api.com didn't know it either, or was rate-limited | Scan again in a minute |
-| `No country database` or `No network database` at startup | A database couldn't be downloaded or saved | Check that `download.db-ip.com` is reachable and the folder with `bot.py` is writable. Flags still work through ip-api.com, and so do networks for the IPs it's asked about |
+| `No country database` or `No network database` at startup | A database couldn't be downloaded or saved | Check that `download.db-ip.com` is reachable and the folder with the program is writable. Flags still work through ip-api.com, and so do networks for the IPs it's asked about |
 | Many known-online servers missing | mcstatus.io rate-limited the bot, or both status services called them offline | The log shows `mcstatus.io is rate-limiting the bot` when it happened. Don't run other tools using the API from the same IP, and leave `API_DELAY` at `0.2` or higher. Servers that only answer by hostname need their hostname in the list |
 | `❔ N couldn't be checked` in the results | mcstatus.io (and, for Java, mcsrvstat.us) didn't answer about those servers: rate limits, outages or timeouts | Scan them again later. The log says when mcstatus.io failed often enough for Java checks to switch to mcsrvstat.us |
 | Results say `The bot is restarting`, or `your queued scan was cancelled because the bot is restarting` | The bot was stopped or updated while the scan ran or waited, and it couldn't save the scan to resume it (the log says `Scans can't be saved`) | Start the scan again; the results show what was already found. Then fix the `state` folder (next row), so the next restart resumes scans instead |
@@ -783,14 +784,14 @@ If you installed the packages in a virtual environment, point `ExecStart` at its
 
 ## Credits
 
-- [discord.py](https://github.com/Rapptz/discord.py): Discord API wrapper
-- [mcstatus](https://github.com/py-mine/mcstatus): direct Minecraft server pings
+- [serenity](https://github.com/serenity-rs/serenity): Discord API library
+- [mcstatus](https://github.com/py-mine/mcstatus): the reference for the direct Minecraft server pings
 - [mcstatus.io](https://mcstatus.io): server status API (5 requests/second per IP)
 - [mcsrvstat.us](https://mcsrvstat.us): second server status API for Java servers. It keeps answers for 5 minutes and needs a User-Agent
 - [IP Geolocation by DB-IP](https://db-ip.com): the offline country and network (ASN) databases (DB-IP Lite), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - [RIPEstat](https://stat.ripe.net): the networks of an AS number or a country, for `asn:` and `country:` targets
 - [ip-api.com](https://ip-api.com): fallback IP geolocation and networks. The free batch endpoint is HTTP-only, limited to 15 requests per minute, and [not for commercial use](https://ip-api.com/docs/api:batch)
-- [dnspython](https://www.dnspython.org) and [Quad9](https://quad9.net): encrypted DNS
+- [Hickory DNS](https://github.com/hickory-dns/hickory-dns) and [Quad9](https://quad9.net): encrypted DNS
 - [gluetun](https://github.com/qdm12/gluetun): VPN client container, and its server lists
 - [wgcf](https://github.com/ViRb3/wgcf): Cloudflare WARP keys
 

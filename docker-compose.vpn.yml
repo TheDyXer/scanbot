@@ -44,7 +44,7 @@ services:
   pinger:
     image: ${SCANBOT_IMAGE:-ghcr.io/thedyxer/scanbot:latest}
     restart: unless-stopped
-    command: ["python", "/app/pinger.py"]
+    command: ["/app/scanbot", "pinger"]
     network_mode: service:gluetun
     user: "${SCANBOT_UID:-1000}:${SCANBOT_GID:-1000}"
     # Every ping in flight holds two sockets: the bot's request and the connection to the server
@@ -60,7 +60,7 @@ services:
         condition: service_started
         restart: true
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3)"]
+      test: ["CMD", "/app/scanbot", "health"]
       interval: 30s
       timeout: 5s
       retries: 3
