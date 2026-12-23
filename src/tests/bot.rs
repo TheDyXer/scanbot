@@ -52,6 +52,7 @@ async fn a_scan_pings_every_server_and_asks_the_api_about_the_rest() {
     assert_eq!(world.pings(), ["java 5.5.5.1:25565", "java 5.5.5.2:25570", "java 5.5.5.3:25565", "java 5.5.5.4:25565"]);
     assert_eq!(world.fake.asked("mcstatus"), ["java/5.5.5.3?timeout=3", "java/5.5.5.4?timeout=3"]);
     assert!(world.find("✅ **Done.** <@1> found 3 online servers.").is_some());
+    world.scans_ended().await;
     world.until("the bot is idle", |fakes| fakes.activity == "Idle | Waiting for IPs").await;
     let job = jobs(&world).remove(0);
     assert_eq!((job.status, job.results.len(), job.channel_id), (JobStatus::Done, 3, Some(CHANNEL)));
@@ -128,9 +129,7 @@ async fn mistakes_get_a_plain_answer() {
         world.slash(ONE, "scan", &options);
         assert!(world.wait(reply).await.reply, "{reply}");
         // Each refusal frees the user's slot for the next try
-        while !world.app.registry.lock().scans.is_empty() {
-            tokio::task::yield_now().await;
-        }
+        world.scans_ended().await;
     }
     assert!(jobs(&world).is_empty() && world.pings().is_empty());
 }
@@ -311,9 +310,7 @@ async fn ripestat_problems_are_explained() {
         ("asn:AS1", "❌ AS1 announces no IPv4 prefixes."),
         ("country:xx", "❌ No IPv4 space is registered to XX."),
     ] {
-        while !world.app.registry.lock().scans.is_empty() {
-            tokio::task::yield_now().await;
-        }
+        world.scans_ended().await;
         world.slash(ONE, "scan", &[("target", target)]);
         world.wait(reply).await;
     }
@@ -345,9 +342,7 @@ async fn while_the_vpn_is_down_scans_use_the_api_only() {
     world.until("the status shows it", |fakes| fakes.activity == "Idle | Waiting for IPs · VPN down").await;
     world.scan(ONE, &["5.5.5.1"], &[("api", "off")]);
     world.wait("❌ `api:off` would check nothing: the VPN is down").await;
-    while !world.app.registry.lock().scans.is_empty() {
-        tokio::task::yield_now().await;
-    }
+    world.scans_ended().await;
     world.scan(ONE, &["5.5.5.1"], &[]);
     let results = world.wait("No working servers found").await;
     assert!(results.text.contains("⚠️ The VPN was down") && results.text.contains("IPs/sec (API)"));
@@ -451,9 +446,7 @@ async fn a_resumed_scan_moves_to_a_dm_when_its_channel_is_gone() {
     let world = world.restart(|_| {}).await;
     assert_eq!(world.wait("⏩ The channel your scan was started in is gone").await.channel, 901);
     assert_eq!(world.wait("No working servers found").await.channel, 901);
-    while !world.app.registry.lock().scans.is_empty() {
-        tokio::task::yield_now().await;
-    }
+    world.scans_ended().await;
     let status = |owner| jobs(&world).into_iter().find(|job| job.owner_id == owner).unwrap().status;
     assert_eq!((status(ONE), status(TWO)), (JobStatus::Done, JobStatus::Abandoned));
 }

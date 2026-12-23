@@ -398,6 +398,12 @@ impl World {
         );
     }
 
+    /// Waits until every scan has ended. Its results arrive before it's saved as done, and the status is also "Idle"
+    /// before a scan starts, so neither of those shows it.
+    pub async fn scans_ended(&self) {
+        self.until("every scan has ended", |_| self.app.registry.lock().scans.is_empty()).await;
+    }
+
     /// Waits for a message with this text, and returns it.
     pub async fn wait(&self, text: &str) -> Posted {
         self.until(text, |fakes| fakes.messages.iter().any(|m| m.text.contains(text))).await;
