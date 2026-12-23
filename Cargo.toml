@@ -16,7 +16,7 @@ flate2 = "1"
 futures = { version = "0.3", default-features = false, features = ["std"] }
 # tls-ring and https-ring: DNS over TLS, and over HTTPS for networks that block port 853
 hickory-resolver = { version = "0.26", default-features = false, features = ["tokio", "tls-ring", "https-ring", "webpki-roots"] }
-html-escape = "0.2"
+html-escape = "0.3"
 indexmap = { version = "2", features = ["serde"] }
 maxminddb = "0.34"
 parking_lot = "0.12"
