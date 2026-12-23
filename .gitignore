@@ -1,6 +1,7 @@
+target/
+/scanbot
+/scanbot.exe
 token.txt
-__pycache__/
-*.pyc
 *.mmdb
 *.mmdb.tmp
 vpn.env

@@ -74,7 +74,7 @@ vpn_enabled() { grep -q "^COMPOSE_FILE=.*docker-compose.vpn.yml" .env 2>/dev/nul
 # digest of the copy the installer last wrote (SCANBOT_COMPOSE_DIGEST); for installs made before that,
 # these are the digests of every docker-compose.yml ever published. Deleting the watchtower block (see
 # the README, "Automatic updates") isn't a change, and neither are blank lines or trailing spaces.
-# Changing docker-compose.yml means adding its digest here: tests/test_installer.py checks that.
+# Changing docker-compose.yml means adding its digest here: tests/installer.rs checks that.
 KNOWN_COMPOSE_DIGESTS="
 6f16e74d995836bad8f870db1f873966bec5d86503f6d1b74a7bb87ae662e3ec
 e5015f8c2b2928c0a4e708d45520a4f178692785ffdd874afd3a9b054ec1bead
@@ -260,7 +260,7 @@ check_tun() {
   die "Couldn't check for /dev/net/tun, which the VPN needs: ${out}"
 }
 
-# tests/test_installer.py sources this file for the functions above; nothing below runs then
+# tests/installer.rs sources this file for the functions above; nothing below runs then
 if (return 0 2>/dev/null); then return 0; fi
 
 VPN_SETUP=""
@@ -408,7 +408,7 @@ rank_cities() {
   server_list "$1"
   local args=(--provider "$1" --top 10)
   if [ "$2" = on ]; then args+=(--free); fi
-  RANKED="$(docker run --rm -v "$(pwd)/vpn:/gluetun:ro" "${IMAGE}" python /app/vpn_select.py "${args[@]}")" || {
+  RANKED="$(docker run --rm -v "$(pwd)/vpn:/gluetun:ro" "${IMAGE}" /app/scanbot vpn-select "${args[@]}")" || {
     RANKED=""; warn "Couldn't test the $3 locations (see above)."; return 1; }
 }
 
@@ -418,7 +418,7 @@ city_by_name() {
   local cities answer rc
   local args=(--provider "$1" --cities)
   if [ "$2" = on ]; then args+=(--free); fi
-  cities="$(docker run --rm -v "$(pwd)/vpn:/gluetun:ro" "${IMAGE}" python /app/vpn_select.py "${args[@]}" 2>/dev/null)" \
+  cities="$(docker run --rm -v "$(pwd)/vpn:/gluetun:ro" "${IMAGE}" /app/scanbot vpn-select "${args[@]}" 2>/dev/null)" \
     || cities=""
   [ -n "${cities}" ] || die "Couldn't get the list of $3 cities from ${IMAGE}. Update it (docker pull ${IMAGE}) and run again with --vpn."
   if [ -n "${SCANBOT_VPN_CITY:-}" ]; then
@@ -689,18 +689,8 @@ fi
 # Some networks block 853, so check from a container, the same way the bot goes out, and pin HTTPS
 # if so: that skips a failed try on every start. A DNS_TRANSPORT you set yourself is left alone.
 if [ -z "$(env_get DNS_TRANSPORT)" ]; then
-  dns_check='
-import socket, sys
-def reachable(port):
-    try:
-        socket.create_connection(("9.9.9.9", port), 5).close()
-        return True
-    except OSError:
-        return False
-sys.exit(0 if reachable(853) else 1 if reachable(443) else 2)
-'
   dns_rc=0
-  docker run --rm --entrypoint python "${IMAGE}" -c "${dns_check}" >/dev/null 2>&1 || dns_rc=$?
+  docker run --rm "${IMAGE}" /app/scanbot dns-check >/dev/null 2>&1 || dns_rc=$?
   case "${dns_rc}" in
     0) ok "DNS-over-TLS (port 853) works from here" ;;
     1)

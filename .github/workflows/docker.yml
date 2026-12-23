@@ -6,7 +6,7 @@ on:
     tags: ['v*']
   pull_request:
   schedule:
-    - cron: '0 3 * * 1' # Weekly rebuild to pick up Python and Debian security fixes
+    - cron: '0 3 * * 1' # Weekly rebuild to pick up Debian security fixes
   workflow_dispatch:
 
 permissions:
@@ -18,24 +18,26 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.10', '3.13'] # The oldest version the README promises, and the one in the image
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
-          cache: pip
+          fetch-depth: 0 # The installer tests check every docker-compose.yml ever published
 
-      - run: pip install -r requirements.txt
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
 
       # PINGER_URL and DNS_TRANSPORT stay unset: the tests expect the bot's defaults
-      - run: python -m unittest discover -s tests -v
+      - run: cargo test --locked
 
   lint:
     runs-on: ubuntu-latest
@@ -54,8 +56,9 @@ jobs:
             exit 1
           fi
 
-      - name: Python files compile
-        run: python3 -m compileall -q bot.py jobs.py pinger.py vpn_select.py vpn_switch.py tests
+      - run: cargo fmt --check
+
+      - run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Compose files are valid
         run: |
@@ -74,8 +77,6 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-
-      - uses: docker/setup-qemu-action@v4
 
       - uses: docker/setup-buildx-action@v4
 

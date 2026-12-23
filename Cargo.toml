@@ -1,0 +1,45 @@
+[package]
+name = "scanbot"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+repository = "https://github.com/TheDyXer/scanbot"
+description = "Discord bot that scans lists of Minecraft Java and Bedrock servers"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+fastrand = "2"
+flate2 = "1"
+futures = { version = "0.3", default-features = false, features = ["std"] }
+# tls-ring and https-ring: DNS over TLS, and over HTTPS for networks that block port 853
+hickory-resolver = { version = "0.26", default-features = false, features = ["tokio", "tls-ring", "https-ring", "webpki-roots"] }
+html-escape = "0.2"
+indexmap = { version = "2", features = ["serde"] }
+maxminddb = "0.34"
+parking_lot = "0.12"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] } # The version serenity uses
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serenity = { version = "0.12.5", default-features = false, features = ["builder", "cache", "client", "gateway", "http", "model", "rustls_backend"] }
+socket2 = "0.6"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-util = "0.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "chrono", "fmt", "registry"] }
+webpki-roots = "1"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[dev-dependencies]
+axum = { version = "0.8", features = ["multipart", "ws"] }
+tokio = { version = "1", features = ["test-util"] }
+
+[profile.release]
+lto = "thin"
+strip = true
